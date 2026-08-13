@@ -63,6 +63,22 @@ st.title("Payer & Clinical Intelligence")
 st.caption("Two governed agents over one auditable layer · demo-scale, production-shaped · "
            "every consequential action is a human-approved proposal")
 
+with st.sidebar:
+    st.markdown("### Synthesis mode")
+    mode = payer.retriever.mode
+    if mode == "langchain-llm":
+        st.success("🟢 LangChain + LLM — answers are LLM-phrased from retrieved passages.")
+    else:
+        st.info("⚪ Extractive (offline) — answers are the retrieved passage verbatim.")
+    note = getattr(payer.retriever.synthesizer, "fallback_reason", "")
+    if note:
+        st.caption(f"⚠ {note}")
+    st.caption("Enable the LLM path:\n\n"
+               "```bash\npip install -r requirements-llm.txt\nexport PCA_LLM=1\nexport OPENAI_API_KEY=sk-...\n```\n"
+               "Retrieval + abstention run **before** the LLM, so it only rewords grounded "
+               "context — it never invents policy. The citation + abstention contract holds "
+               "in both modes.")
+
 tab_p, tab_c, tab_g = st.tabs(["🏛  Payer Intelligence", "🩺  Clinical & Growth", "🛡  Governance"])
 
 # ============================ PAYER =========================================
@@ -96,8 +112,10 @@ with tab_p:
             st.warning("Not covered by the current policy documents. (abstained)")
         else:
             st.success(ans.text)
-            st.markdown(f'<span class="cite">cite: {ans.citations[0]} · confidence {ans.confidence}</span>',
-                        unsafe_allow_html=True)
+            st.markdown(f'<span class="cite">cite: {ans.citations[0]} · confidence {ans.confidence} '
+                        f'· mode: {ans.mode}</span>', unsafe_allow_html=True)
+        if ans.note:
+            st.caption(f"⚠ {ans.note}")
 
     st.subheader("Operational impact  ·  dollar-ranked priority queue")
     if findings:

@@ -13,6 +13,7 @@ from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.metrics.pairwise import cosine_similarity
 
 from .ingest import Chunk
+from .synthesis import ABSTAIN_SENTINEL, Synthesizer, get_synthesizer
 
 
 @dataclass
@@ -38,14 +39,22 @@ class Answer:
     citations: List[str]
     confidence: float
     abstained: bool
+    mode: str = "extractive"     # which synthesizer produced the text
+    note: str = ""               # fallback / diagnostic note, if any
 
 
 class Retriever:
-    def __init__(self, abstain_threshold: float = 0.10):
+    def __init__(self, abstain_threshold: float = 0.10,
+                 synthesizer: Optional[Synthesizer] = None):
         self.abstain_threshold = abstain_threshold
+        self.synthesizer = synthesizer or get_synthesizer()
         self._chunks: List[Chunk] = []
         self._vectorizer: Optional[TfidfVectorizer] = None
         self._matrix = None
+
+    @property
+    def mode(self) -> str:
+        return self.synthesizer.name
 
     def index(self, chunks: List[Chunk]) -> "Retriever":
         if not chunks:
@@ -67,21 +76,31 @@ class Retriever:
         return RetrievalResult(query=query, chunks=top, scores=scores, abstained=abstained)
 
     def answer(self, query: str, k: int = 3) -> Answer:
-        """Extractive-grounded answer. Plug an LLM here for synthesis; the
-        citation + abstention contract must remain."""
+        """Grounded answer. Retrieval decides grounding + abstention *before* any
+        synthesis, so the LLM (when enabled) never invents policy — it only rewords
+        retrieved passages. Any synthesis failure falls back to extractive text."""
         r = self.retrieve(query, k=k)
+        note = getattr(self.synthesizer, "fallback_reason", "") or ""
         if r.abstained:
             return Answer(
                 query=query,
-                text="Not covered by the current policy documents. (abstained)",
-                citations=[],
-                confidence=r.confidence,
-                abstained=True,
+                text=f"{ABSTAIN_SENTINEL} (abstained)",
+                citations=[], confidence=r.confidence, abstained=True,
+                mode=self.synthesizer.name, note=note,
             )
-        return Answer(
-            query=query,
-            text=r.chunks[0].text,
-            citations=r.citations,
-            confidence=r.confidence,
-            abstained=False,
-        )
+
+        mode = self.synthesizer.name
+        try:
+            text = self.synthesizer.synthesize(query, r.chunks)
+        except Exception as exc:                                   # noqa: BLE001
+            text, mode = r.chunks[0].text, "extractive"            # runtime LLM failure
+            note = (note + f" | synthesis failed ({type(exc).__name__}); extractive fallback.").strip(" |")
+
+        # An LLM that returns the abstain sentinel is treated as an abstention.
+        if text.strip().rstrip(".") == ABSTAIN_SENTINEL.rstrip("."):
+            return Answer(query=query, text=f"{ABSTAIN_SENTINEL} (abstained)",
+                          citations=[], confidence=r.confidence, abstained=True,
+                          mode=mode, note=note)
+
+        return Answer(query=query, text=text, citations=r.citations,
+                      confidence=r.confidence, abstained=False, mode=mode, note=note)

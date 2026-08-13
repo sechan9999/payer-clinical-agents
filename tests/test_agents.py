@@ -97,6 +97,28 @@ def test_clinical_cohort_member_months_and_growth():
     assert verdict.needs_human  # recommendation awaits human approval
 
 
+def test_synthesizer_defaults_to_extractive():
+    from src.rag import get_synthesizer, ExtractiveSynthesizer
+    s = get_synthesizer(prefer_llm=False)
+    assert isinstance(s, ExtractiveSynthesizer) and s.name == "extractive"
+
+
+def test_llm_flag_never_raises_and_falls_back_cleanly():
+    from src.rag import get_synthesizer
+    s = get_synthesizer(prefer_llm=True)      # no key / package may be absent
+    assert hasattr(s, "synthesize")
+    assert s.name in {"langchain-llm", "extractive"}
+    if s.name == "extractive":                # fell back
+        assert getattr(s, "fallback_reason", "")
+
+
+def test_answer_carries_mode_and_stays_grounded():
+    doc = ingest_policy(POLICIES / "prior_authorization_v2.md")
+    r = Retriever(abstain_threshold=0.10).index(doc.chunks)
+    ans = r.answer("Do MRI scans need prior authorization?")
+    assert ans.mode == "extractive" and ans.citations and not ans.abstained
+
+
 def _run_all():
     fns = [v for k, v in sorted(globals().items()) if k.startswith("test_") and callable(v)]
     passed = 0

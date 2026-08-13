@@ -23,7 +23,26 @@ Two governed AI agents over one shared, auditable layer — a runnable **demo-sc
 pip install -r requirements.txt
 python demo.py          # end-to-end walkthrough of both agents
 python tests/test_agents.py   # or: pytest tests/
+streamlit run app.py    # dashboard
 ```
+
+## Optional: LangChain + LLM synthesis
+
+The demo answers **extractively** by default (offline, no key). To have an LLM phrase
+the answer from the retrieved passages instead:
+
+```bash
+pip install -r requirements-llm.txt
+export PCA_LLM=1
+export OPENAI_API_KEY=sk-...
+export PCA_LLM_MODEL=gpt-4o-mini   # optional
+```
+
+Retrieval and **abstention run before** the LLM, so the model only rewords grounded
+context — it never invents policy, and the **citation + abstention contract holds in
+both modes**. If the package or key is missing, it **falls back to extractive** with a
+visible note (see `src/rag/synthesis.py`). Wiring: LangChain LCEL chain
+`prompt | ChatOpenAI | StrOutputParser`.
 
 ## Honesty
 

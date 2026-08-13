@@ -1,0 +1,6 @@
+# Optional — enables the LangChain + LLM synthesis path.
+# The base demo runs fully offline without these (extractive grounding).
+#   pip install -r requirements-llm.txt
+#   set PCA_LLM=1 and OPENAI_API_KEY, then run.
+langchain-core>=0.3
+langchain-openai>=0.2
