@@ -43,8 +43,10 @@ st.markdown(f"""
 """, unsafe_allow_html=True)
 
 
-@st.cache_resource
 def build():
+    # Built fresh each run: the corpus is tiny, and this avoids Streamlit's
+    # cache_resource holding a stale instance across a redeploy (old class → no .mode).
+    # It also keeps the governance queue deterministic (resets per interaction).
     claims = pd.read_csv(CLAIMS)
     g = Guardrail()  # shared governance layer
     payer = PayerIntelligenceAgent(guardrail=g).ingest_versions(
@@ -65,7 +67,7 @@ st.caption("Two governed agents over one auditable layer · demo-scale, producti
 
 with st.sidebar:
     st.markdown("### Synthesis mode")
-    mode = payer.retriever.mode
+    mode = getattr(payer.retriever, "mode", "extractive")
     if mode == "langchain-llm":
         st.success("🟢 LangChain + LLM — answers are LLM-phrased from retrieved passages.")
     else:
