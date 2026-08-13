@@ -1,0 +1,4 @@
+pandas>=1.5
+scikit-learn>=1.1
+streamlit>=1.40
+plotly>=5.18
